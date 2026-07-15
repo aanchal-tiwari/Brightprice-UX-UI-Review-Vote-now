@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>BrightPrice UX/UI Review · Voting</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #faf9f5; display: flex; align-items: center; justify-content: center; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    #__bundler_loading { position: fixed; bottom: 20px; right: 20px; font: 13px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; color: #666; background: #fff; padding: 8px 14px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.12); z-index: 10000; }
+    #__bundler_thumbnail { position: fixed; inset: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #faf9f5; z-index: 9999; }
+    #__bundler_thumbnail svg { width: 100%; height: 100%; object-fit: contain; }
+    #__bundler_placeholder { color: #999; font-size: 14px; }
+  </style>
+  <noscript>
+    <style>#__bundler_loading { display: none; }</style>
+    <div style="position:fixed;bottom:12px;left:12px;font:13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:#999;background:rgba(255,255,255,0.9);padding:6px 12px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,0.08);z-index:10000;">
+      This page requires JavaScript to display.
+    </div>
+  </noscript>
+</head>
+<body>
+  <div id="__bundler_thumbnail"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#12798c"></rect><text x="50" y="62" font-size="34" text-anchor="middle" fill="#fff" font-family="Segoe UI, Arial, sans-serif" font-weight="700">🗳</text></svg></div>
+  <div id="__bundler_loading">Unpacking...</div>
+
+  <script>
+    
+document.addEventListener('DOMContentLoaded', async function() {
+  const loading = document.getElementById('__bundler_loading');
+  function setStatus(msg) { if (loading) loading.textContent = msg; }
+
+  const FONT_MIME = /^(font[/]|application[/](x-)?font-|application[/]vnd\.ms-fontobject)/i;
+  const MIME_TOKEN = /^[\w.+-]+[/][\w.+-]+$/;
+  function toBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  // Error sink persists across replaceWith since it's on window, not the DOM.
+  window.addEventListener('error', function(e) {
+    // Failed resource loads (CSP-blocked links, scripts, images) fire plain
+    // events at the element — warn only; real JS errors carry message/error.
+    if (!e.message && !e.error && e.target && e.target !== window) {
+      console.warn('[bundle] resource failed to load:',
+        e.target.tagName, String(e.target.src || e.target.href || ''));
+      return;
+    }
+    var p = document.body || document.documentElement;
+    var d = document.getElementById('__bundler_err') || p.appendChild(document.createElement('div'));
+    d.id = '__bundler_err';
+    d.style.cssText = 'position:fixed;bottom:12px;left:12px;right:12px;font:12px/1.4 ui-monospace,monospace;background:#2a1215;color:#ff8a80;padding:10px 14px;border-radius:8px;border:1px solid #5c2b2e;z-index:99999;white-space:pre-wrap;max-height:40vh;overflow:auto';
+    d.textContent = (d.textContent ? d.textContent + String.fromCharCode(10) : '') +
+      '[bundle] ' + (e.message || e.type) +
+      (e.filename ? ' (' + e.filename.slice(0, 60) + ':' + e.lineno + ')' : '');
+  }, true);
+
+  try {
+    const manifestEl = document.querySelector('script[type="__bundler/manifest"]');
+    const templateEl = document.querySelector('script[type="__bundler/template"]');
+    if (!manifestEl || !templateEl) {
+      setStatus('Error: missing bundle data');
+      console.error('[bundler] Missing script tags — manifestEl:', !!manifestEl, 'templateEl:', !!templateEl);
+      return;
+    }
+
+    const manifest = JSON.parse(manifestEl.textContent);
+    let template = JSON.parse(templateEl.textContent);
+
+    const uuids = Object.keys(manifest);
+    setStatus('Unpacking ' + uuids.length + ' assets...');
+
+    const blobUrls = {};
+    const resourceBlobs = {};
+    await Promise.all(uuids.map(async (uuid) => {
+      const entry = manifest[uuid];
+      try {
+        const binaryStr = atob(entry.data);
+        const bytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+
+        let finalBytes = bytes;
+        if (entry.compressed) {
+          if (typeof DecompressionStream !== 'undefined') {
+            const ds = new DecompressionStream('gzip');
+            const writer = ds.writable.getWriter();
+            const reader = ds.readable.getReader();
+            writer.write(bytes);
+            writer.close();
+            const chunks = [];
+            let totalLen = 0;
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              chunks.push(value);
+              totalLen += value.length;
+            }
+            finalBytes = new Uint8Array(totalLen);
+            let offset = 0;
+            for (const chunk of chunks) { finalBytes.set(chunk, offset); offset += chunk.length; }
+          } else {
+            console.warn('DecompressionStream not available, asset ' + uuid + ' may not render');
+          }
+        }
+
+        if (FONT_MIME.test(entry.mime) && MIME_TOKEN.test(entry.mime)) {
+          // Strict artifact hosts allow font-src data: but not blob:.
+          blobUrls[uuid] = 'data:' + entry.mime + ';base64,' +
+            (entry.compressed ? toBase64(finalBytes) : entry.data);
+        } else {
+          const blob = new Blob([finalBytes], { type: entry.mime });
+          blobUrls[uuid] = URL.createObjectURL(blob);
+          resourceBlobs[blobUrls[uuid]] = blob;
+        }
+      } catch (err) {
+        console.error('Failed to decode asset ' + uuid + ':', err);
+        const blob = new Blob([], { type: entry.mime });
+        blobUrls[uuid] = URL.createObjectURL(blob);
+        resourceBlobs[blobUrls[uuid]] = blob;
+      }
+    }));
+
+    const extResEl = document.querySelector('script[type="__bundler/ext_resources"]');
+    const extResources = extResEl ? JSON.parse(extResEl.textContent) : [];
+    const resourceMap = {};
+    for (const entry of extResources) {
+      if (blobUrls[entry.uuid]) resourceMap[entry.id] = blobUrls[entry.uuid];
+    }
+
+    // Artifact-host CSP (connect-src 'self') refuses fetch() of blob: URLs —
+    // consumers read these Blobs directly. Survives the swap like the error sink.
+    window.__resourceBlobs = resourceBlobs;
+
+    setStatus('Rendering...');
+    for (const uuid of uuids) template = template.split(uuid).join(blobUrls[uuid]);
+
+    // Strip integrity + crossorigin — blob URLs from a file:// document inherit
+    // a null origin, so crossorigin forces a CORS fetch that SRI then rejects.
+    // The manifest bytes are ours; SRI protects against CDN compromise, not this.
+    template = template.replace(/\s+integrity="[^"]*"/gi, '').replace(/\s+crossorigin="[^"]*"/gi, '');
+
+    const resourceScript = '<script>window.__resources = ' +
+      JSON.stringify(resourceMap).replace(/<\//g, '<\\/') +
+      ';</' + 'script>';
+    // Inject after <head> so the DOCTYPE stays first; prepending the script
+    // would push the parser into quirks mode. DOMParser always emits a <head>
+    // (synthesizing one if the source HTML omitted it) but may carry
+    // attributes through, so match the full opening tag. slice() rather than
+    // replace() keeps us clear of $-pattern substitution in resourceScript.
+    const headOpen = template.match(/<head[^>]*>/i);
+    if (headOpen) {
+      const i = headOpen.index + headOpen[0].length;
+      template = template.slice(0, i) + resourceScript + template.slice(i);
+    }
+
+    // Parse the template and swap the root element. Scripts inserted via
+    // DOMParser/replaceWith are inert per spec — re-create each with
+    // createElement so they execute, awaiting onload for src scripts to
+    // preserve ordering (React before ReactDOM before Babel before text/babel).
+    const doc = new DOMParser().parseFromString(template, 'text/html');
+    document.documentElement.replaceWith(doc.documentElement);
+    const dead = Array.from(document.scripts);
+    for (const old of dead) {
+      const s = document.createElement('script');
+      for (const a of old.attributes) s.setAttribute(a.name, a.value);
+      s.textContent = old.textContent;
+      // text/babel scripts with a src: read and inline. transformScriptTags
+      // does XHR against the src, but blob:null/ from a file:// origin is
+      // silently dropped. Inlining makes it a plain inline babel script,
+      // which transformScriptTags handles unconditionally.
+      if ((s.type === 'text/babel' || s.type === 'text/jsx') && s.src) {
+        const pre = resourceBlobs[s.src.split('#')[0]];
+        s.textContent = pre ? await pre.text() : await (await fetch(s.src)).text();
+        s.removeAttribute('src');
+      }
+      const p = s.src ? new Promise(function(r) { s.onload = s.onerror = r; }) : null;
+      old.replaceWith(s);
+      if (p) await p;
+    }
+    // Babel standalone auto-transforms type=text/babel on DOMContentLoaded,
+    // which fired before we swapped the document. Trigger manually if present.
+    if (window.Babel && typeof window.Babel.transformScriptTags === 'function') {
+      window.Babel.transformScriptTags();
+    }
+  } catch (err) {
+    setStatus('Error unpacking: ' + err.message);
+    console.error('Bundle unpack error:', err);
+  }
+});
+
+  </script>
+
+  <script type="__bundler/manifest">
+{}
+  </script>
+
+  <script type="__bundler/ext_resources">
+[]
+  </script>
+
+  <script type="__bundler/template">
+"<!DOCTYPE html>\n<html lang=\"en\"><head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>BrightPrice UX/UI Review · Voting<\u002Ftitle>\n\n<style>\n  :root{\n    --blue:#12798c;\n    --blue-dark:#0f3a56;\n    --blue-pale:#eaf5f6;\n    --blue-line:#c9dfe4;\n    --bg:#f4f7f9;\n    --surface:#ffffff;\n    --ink:#16324a;\n    --ink-soft:#5b7185;\n    --navy:#0f3a56;\n  }\n  *{box-sizing:border-box;margin:0;padding:0;}\n  body{\n    background:var(--bg);\n    font-family:'Segoe UI', Arial, sans-serif;\n    color:var(--ink);\n    min-height:100vh;\n  }\n  a{color:var(--blue-dark);}\n  a:hover{color:var(--blue);}\n  .wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px;}\n  .kicker{\n    text-align:center;color:var(--blue-dark);font-weight:600;\n    letter-spacing:3.5px;font-size:12px;text-transform:uppercase;margin-bottom:8px;\n  }\n  h1{\n    text-align:center;font-weight:800;letter-spacing:0.5px;\n    font-size:clamp(24px,3.4vw,34px);color:var(--blue-dark);margin-bottom:6px;\n  }\n  .sub{text-align:center;color:var(--ink-soft);font-size:14.5px;max-width:640px;margin:0 auto 28px;line-height:1.6;}\n\n  /* name gate */\n  .gate{\n    max-width:440px;margin:40px auto;background:var(--surface);\n    border:1px solid var(--blue-line);border-radius:10px;\n    padding:30px 28px;box-shadow:0 6px 18px rgba(15,58,86,0.08);text-align:center;\n  }\n  .gate h2{font-weight:700;font-size:20px;color:var(--blue-dark);margin-bottom:6px;}\n  .gate p{font-size:13.5px;color:var(--ink-soft);margin-bottom:18px;line-height:1.55;}\n  .gate input{\n    width:100%;font-family:inherit;font-size:16px;padding:12px 14px;\n    border:1px solid var(--blue-line);border-radius:6px;outline:none;margin-bottom:14px;\n  }\n  .gate input:focus{border-color:var(--blue);}\n  button{font-family:inherit;font-weight:700;letter-spacing:0.3px;cursor:pointer;}\n  .btn-primary{\n    background:var(--blue);color:#fff;border:none;border-radius:6px;\n    padding:12px 26px;font-size:14px;transition:filter 0.12s ease;\n  }\n  .btn-primary:hover{filter:brightness(1.08);}\n  .btn-primary:disabled{opacity:0.45;cursor:default;}\n\n  /* sticky budget bar */\n  .budget-bar{\n    position:sticky;top:0;z-index:20;\n    background:var(--surface);border:1px solid var(--blue-line);border-radius:8px;\n    box-shadow:0 4px 14px rgba(15,58,86,0.10);\n    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;\n    padding:12px 18px;margin-bottom:22px;\n  }\n  .budget-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}\n  .voter-chip{\n    background:var(--blue-pale);color:var(--blue-dark);font-weight:700;font-size:12.5px;\n    padding:4px 12px;border-radius:999px;\n  }\n  .dots{display:flex;gap:5px;}\n  .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--blue);background:var(--blue);transition:all 0.15s ease;}\n  .dot.spent{background:transparent;border-color:#c9d4dc;}\n  .budget-label{font-size:12.5px;color:var(--ink-soft);font-weight:700;}\n  .budget-actions{display:flex;align-items:center;gap:10px;}\n  .link-btn{background:transparent;border:none;font-size:12px;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px;padding:4px;}\n  .link-btn:hover{color:var(--blue-dark);}\n\n  /* toolbar */\n  .toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px;}\n  .toggle{display:flex;border:1px solid var(--blue-line);border-radius:6px;overflow:hidden;}\n  .toggle-btn{\n    background:transparent;border:none;font-weight:700;font-size:12.5px;\n    color:var(--ink-soft);padding:8px 18px;text-transform:uppercase;letter-spacing:0.5px;\n  }\n  .toggle-btn.active{background:var(--blue);color:#fff;}\n  .toggle-btn:not(.active):hover{background:var(--blue-pale);color:var(--blue-dark);}\n  .count-note{font-size:12.5px;color:var(--ink-soft);}\n\n  /* screen group */\n  .screen-group{margin-bottom:26px;}\n  .screen-head{\n    font-weight:700;font-size:14px;color:var(--blue-dark);\n    padding:8px 2px;margin-bottom:10px;border-bottom:2px solid var(--blue-line);\n    display:flex;align-items:baseline;gap:10px;\n  }\n  .screen-head .n{font-size:11.5px;color:var(--ink-soft);font-weight:600;}\n\n  /* finding card */\n  .cards{display:flex;flex-direction:column;gap:10px;}\n  .card{\n    background:var(--surface);border:1px solid var(--blue-line);border-radius:8px;\n    padding:14px 16px;display:flex;gap:14px;align-items:flex-start;\n    transition:border-color 0.15s ease, box-shadow 0.15s ease;\n  }\n  .card.voted{border-color:var(--blue);box-shadow:0 3px 10px rgba(18,121,140,0.12);}\n  .card-main{flex:1;min-width:0;}\n  .card-text{font-size:14px;line-height:1.55;white-space:pre-line;}\n  .card-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;}\n  .tag{\n    font-weight:700;font-size:10px;letter-spacing:0.7px;text-transform:uppercase;\n    padding:2px 9px;border-radius:999px;background:var(--blue-pale);color:var(--blue-dark);\n  }\n  .tag.team{background:#f1eefa;color:#4a3f7a;}\n  .tag.both{background:#fdf3d7;color:#9a6a00;}\n  .voters{font-size:11.5px;color:var(--ink-soft);}\n  .card-vote{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:74px;}\n  .vote-btn{\n    display:flex;flex-direction:column;align-items:center;gap:2px;\n    background:#fff;border:1.5px solid var(--blue-line);border-radius:8px;\n    padding:8px 16px;color:var(--blue-dark);font-size:12px;font-weight:700;\n    transition:all 0.12s ease;min-width:74px;\n  }\n  .vote-btn:hover{border-color:var(--blue);background:var(--blue-pale);}\n  .vote-btn.on{background:var(--blue);border-color:var(--blue);color:#fff;}\n  .vote-btn.depleted{opacity:0.4;cursor:not-allowed;}\n  .vote-btn .num{font-size:19px;line-height:1;font-weight:800;}\n  .vote-btn svg{width:14px;height:14px;}\n\n  /* results view */\n  .rank-row{display:flex;gap:12px;align-items:flex-start;}\n  .rank-num{\n    flex:none;width:30px;height:30px;border-radius:50%;\n    background:var(--blue-pale);color:var(--blue-dark);font-weight:800;font-size:13px;\n    display:flex;align-items:center;justify-content:center;margin-top:2px;\n  }\n  .rank-row.top3 .rank-num{background:var(--blue);color:#fff;}\n  .bar-wrap{height:6px;background:var(--blue-pale);border-radius:3px;margin-top:8px;overflow:hidden;max-width:320px;}\n  .bar{height:100%;background:var(--blue);border-radius:3px;transition:width 0.3s ease;}\n\n  .toast{\n    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);\n    background:var(--blue-dark);color:#fff;font-size:13px;padding:10px 18px;\n    border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,0.25);z-index:99;\n    animation:toastIn 0.2s ease;\n  }\n  @keyframes toastIn{from{opacity:0;transform:translate(-50%,8px);}to{opacity:1;transform:translate(-50%,0);}}\n  @media (max-width:640px){.card{flex-direction:column;}.card-vote{flex-direction:row;}}\n<\u002Fstyle>\n<\u002Fhead>\n<body>\n<div class=\"wrap\">\n  <div class=\"kicker\">BrightPrice UX/UI Review<\u002Fdiv>\n  <h1>Vote on the Findings<\u002Fh1>\n  <p class=\"sub\">Both teams' findings, merged and de-duplicated. You have <strong>5 votes<\u002Fstrong> — spend them on the findings you connect with most. One vote per finding; you can change your mind anytime.<\u002Fp>\n  <div id=\"app\"><\u002Fdiv>\n<\u002Fdiv>\n\n<script>\n/* ---- De-duplicated findings (from both teams' boards) ---- */\nconst FINDINGS = [\n // Screen 1 · Project Administration\n {id:\"f01\",screen:\"Screen 1 · Project Administration\",team:\"P\",cat:\"Usability\",text:\"Logon authentication screen: IAS selection should be customer-specific and defaulted.\"},\n {id:\"f02\",screen:\"Screen 1 · Project Administration\",team:\"P\",cat:\"Visual Design\",text:\"Project creation screen should focus on project details and associated conditions. Request creation and request lists should not be part of the project screens — rework the layout for better visualization.\"},\n {id:\"f03\",screen:\"Screen 1 · Project Administration\",team:\"P\",cat:\"Usability\",text:\"Proper placeholders for inputs and proper input controls for the define items.\"},\n {id:\"f04\",screen:\"Screen 1 · Project Administration\",team:\"B\",cat:\"Intuitiveness\",text:\"Mark mandatory fields with an asterisk (*).\"},\n {id:\"f05\",screen:\"Screen 1 · Project Administration\",team:\"B\",cat:\"Usability\",text:\"Validate on the UI while the user types — max characters, allowed characters, etc. — instead of failing later.\"},\n {id:\"f06\",screen:\"Screen 1 · Project Administration\",team:\"B\",cat:\"Missing Feedback\",text:\"Confirmation dialog before important transactional actions (create, submit).\"},\n {id:\"f07\",screen:\"Screen 1 · Project Administration\",team:\"P\",cat:\"Usability\",text:\"Detail screen needs a rebuild: show key fields as disabled, enable Archive only based on project dates (not always on the edit dialog), and remove Notes from the project detail screen.\"},\n {id:\"f08\",screen:\"Screen 1 · Project Administration\",team:\"S\",cat:\"Intuitiveness\",text:\"Tooltips to explain the purpose of each screen and button.\"},\n {id:\"f09\",screen:\"Screen 1 · Project Administration\",team:\"S\",cat:\"Usability\",text:\"Let the user type in selection fields with automatic suggestions, and validate the entries.\"},\n // Screen 2 · Pricing Project Details\n {id:\"f10\",screen:\"Screen 2 · Pricing Project Details\",team:\"P\",cat:\"Usability\",text:\"Conditions added during project creation should stay editable — let the user add more conditions later.\"},\n {id:\"f11\",screen:\"Screen 2 · Pricing Project Details\",team:\"P\",cat:\"Usability\",text:\"Adopt more business language: proper label names, proper placeholders in Create Request.\"},\n {id:\"f12\",screen:\"Screen 2 · Pricing Project Details\",team:\"P\",cat:\"Usability\",text:\"Remove transaction info from the Projects screen.\"},\n {id:\"f13\",screen:\"Screen 2 · Pricing Project Details\",team:\"P\",cat:\"Usability\",text:\"Description should be a textarea, not a single-line input.\"},\n {id:\"f14\",screen:\"Screen 2 · Pricing Project Details\",team:\"P\",cat:\"Usability\",text:\"Approvers should not be selected on the creation screen.\"},\n {id:\"f15\",screen:\"Screen 2 · Pricing Project Details\",team:\"P\",cat:\"Usability\",text:\"Add descriptions to dropdown values (e.g. explain each request reason) and validate the selection.\"},\n {id:\"f16\",screen:\"Screen 2 · Pricing Project Details\",team:\"B\",cat:\"Consistency\",text:\"Notes section is not relevant here — remove it, or move it to the end of the screen.\"},\n {id:\"f17\",screen:\"Screen 2 · Pricing Project Details\",team:\"S\",cat:\"Usability\",text:\"Message strip guiding the next step after project creation — e.g. prompting to add a condition type if none is added yet.\"},\n {id:\"f18\",screen:\"Screen 2 · Pricing Project Details\",team:\"S\",cat:\"Usability\",text:\"Reconsider naming: the header called \\u201cDetails\\u201d and the tab called \\u201cExtractions\\u201d.\"},\n // Screen 3 · Pricing Request Detail\n {id:\"f19\",screen:\"Screen 3 · Pricing Request Detail\",team:\"B\",cat:\"Usability\",text:\"Section order: Workbench on top, then Approvers, then Attachments — or make the order user-configurable.\"},\n {id:\"f20\",screen:\"Screen 3 · Pricing Request Detail\",team:\"P\",cat:\"Usability\",text:\"Consistent labels, and a summary above the workbench (number of records, total price affected, etc.).\"},\n {id:\"f21\",screen:\"Screen 3 · Pricing Request Detail\",team:\"S\",cat:\"Intuitiveness\",text:\"Workbench should have a multi-filter option with a smart table.\"},\n {id:\"f22\",screen:\"Screen 3 · Pricing Request Detail\",team:\"S\",cat:\"Intuitiveness\",text:\"Mass updates should default the values — From date: current date; To date: request validity end date.\"},\n {id:\"f23\",screen:\"Screen 3 · Pricing Request Detail\",team:\"S\",cat:\"Usability\",text:\"Allow changing the price for the same SKU with different validity dates in the same request.\"},\n {id:\"f24\",screen:\"Screen 3 · Pricing Request Detail\",team:\"S\",cat:\"Usability\",text:\"The wide workbench is unpleasant to use — nested columns could help.\"},\n // Screen 4 · Pricing Records Extractor\n {id:\"f25\",screen:\"Screen 4 · Pricing Records Extractor\",team:\"P\",cat:\"Usability\",text:\"Prepopulate data based on the transaction; let the user add more filters afterwards.\"},\n {id:\"f26\",screen:\"Screen 4 · Pricing Records Extractor\",team:\"P\",cat:\"Usability\",text:\"F4 value help should be multi-select, and extraction filters need a Reset button.\"},\n {id:\"f27\",screen:\"Screen 4 · Pricing Records Extractor\",team:\"P\",cat:\"Usability\",text:\"Copy functionality to duplicate records — so users can extend dates or update prices without re-entering everything.\"},\n {id:\"f28\",screen:\"Screen 4 · Pricing Records Extractor\",team:\"S\",cat:\"Usability\",text:\"Free-text search with suggestions to filter the key fields.\"},\n {id:\"f29\",screen:\"Screen 4 · Pricing Records Extractor\",team:\"S\",cat:\"Visual Design\",text:\"When multiple values are picked in the multi-select value help, display them compactly with a \\u201c+N\\u201d indicator.\"},\n // Screen 5 · Condition Records\n {id:\"f30\",screen:\"Screen 5 · Condition Records\",team:\"P\",cat:\"Usability\",text:\"Add a New button so creating a condition record works as an independent screen.\"},\n {id:\"f31\",screen:\"Screen 5 · Condition Records\",team:\"P\",cat:\"Usability\",text:\"Mass update option to add more records (incl. Excel upload), with validation.\"},\n // Screen 6 · My Requests\n {id:\"f32\",screen:\"Screen 6 · My Requests\",team:\"P\",cat:\"Usability\",text:\"Smart filter bar on request creation.\"},\n {id:\"f33\",screen:\"Screen 6 · My Requests\",team:\"B\",cat:\"Consistency\",text:\"Date formats should be consistent across all apps.\"},\n {id:\"f34\",screen:\"Screen 6 · My Requests\",team:\"P\",cat:\"Usability\",text:\"Generic search should apply to all columns.\"},\n {id:\"f35\",screen:\"Screen 6 · My Requests\",team:\"P\",cat:\"Usability\",text:\"Only the table should scroll, not the whole page.\"},\n {id:\"f36\",screen:\"Screen 6 · My Requests\",team:\"P\",cat:\"Consistency\",text:\"Standard columns should be common for all customers as part of the baseline.\"},\n {id:\"f37\",screen:\"Screen 6 · My Requests\",team:\"P\",cat:\"Usability\",text:\"Club the key and description together, and make the whole row clickable for navigation.\"},\n {id:\"f38\",screen:\"Screen 6 · My Requests\",team:\"B\",cat:\"Intuitiveness\",text:\"KPI cards above the table for a quick overview and actionable items (e.g. rejected requests).\"},\n {id:\"f39\",screen:\"Screen 6 · My Requests\",team:\"P\",cat:\"Consistency\",text:\"Standardize status text and status codes.\"},\n {id:\"f40\",screen:\"Screen 6 · My Requests\",team:\"S\",cat:\"Visual Design\",text:\"There are multiple columns named \\u201cDescription\\u201d.\"},\n {id:\"f41\",screen:\"Screen 6 · My Requests\",team:\"S\",cat:\"Consistency\",text:\"Consistent naming for the Price Request ID — it appears as \\u201cRun ID\\u201d, \\u201cPrice Request ID\\u201d, etc.\"}\n];\nconst TEAM_LABEL = { P:\"Team Preethi\", S:\"Team Sachin\", B:\"Both teams\" };\nconst BUDGET = 5;\n\n/* ---- Shared storage over ntfy (same pattern as the review app) ---- */\nconst TOPIC = 'https://ntfy.sh/pricingfiles-vote-8b3fa2c1';\nconst NS = 'pricingvote::';\nconst EV_MIRROR = NS + '__ownvotes';\nconst readEvMirror  = () => { try { return JSON.parse(localStorage.getItem(EV_MIRROR) || '[]'); } catch(e){ return []; } };\nconst writeEvMirror = (a) => { try { localStorage.setItem(EV_MIRROR, JSON.stringify(a.slice(-600))); } catch(e){} };\n\nlet votes = {};   // findingId -> { voterName -> {on, t} }\n\nfunction applyEvent(p, t){\n  if(!p.__vote || !p.__vote.id || !p.__vote.by) return;\n  const V = votes[p.__vote.id] = votes[p.__vote.id] || {};\n  const cur = V[p.__vote.by];\n  if(!cur || t >= cur.t) V[p.__vote.by] = { on: !!p.__vote.on, t };\n}\nasync function pollVotes(){\n  votes = {};\n  try {\n    const r = await fetch(TOPIC + '/json?poll=1&since=all');\n    if(r.ok){\n      (await r.text()).trim().split('\\n').forEach(line => {\n        line = line.trim(); if(!line) return;\n        let ev; try { ev = JSON.parse(line); } catch(e){ return; }\n        if(ev.event !== 'message' || !ev.message) return;\n        let p; try { p = JSON.parse(ev.message); } catch(e){ return; }\n        if(p) applyEvent(p, ev.time || 0);\n      });\n    }\n  } catch(e){ console.error('vote poll failed', e); }\n  readEvMirror().forEach(e => applyEvent(e.p, e.t));\n}\nasync function sendVote(id, by, on){\n  const t = Math.floor(Date.now()/1000) + 1;\n  const p = { __vote: { id, by, on } };\n  applyEvent(p, t);\n  const evs = readEvMirror(); evs.push({ p, t }); writeEvMirror(evs);\n  try { await fetch(TOPIC, { method:'POST', body: JSON.stringify(p) }); }\n  catch(e){ console.error('vote broadcast failed', e); }\n}\n\n/* ---- State ---- */\nlet name = localStorage.getItem(NS + 'name') || '';\nlet viewMode = 'vote';   // 'vote' | 'results'\n\nconst votersFor = (id) => Object.keys(votes[id] || {}).filter(n => votes[id][n].on);\nconst myVotesUsed = () => FINDINGS.reduce((s,f) => s + (votersFor(f.id).includes(name) ? 1 : 0), 0);\nconst escapeHtml = (s) => String(s).replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n\nlet toastTimer = null;\nfunction showToast(msg){\n  document.querySelectorAll('.toast').forEach(t=>t.remove());\n  const el = document.createElement('div');\n  el.className = 'toast'; el.textContent = msg;\n  document.body.appendChild(el);\n  clearTimeout(toastTimer);\n  toastTimer = setTimeout(()=>el.remove(), 2600);\n}\n\nfunction render(){\n  const app = document.getElementById('app');\n  if(!name){\n    app.innerHTML = `\n      <div class=\"gate\">\n        <h2>Who's voting?<\u002Fh2>\n        <p>Enter your name so your 5 votes are counted once — and so we know who connected with what.<\u002Fp>\n        <input id=\"nameIn\" type=\"text\" placeholder=\"Your name\" maxlength=\"40\" autofocus>\n        <button class=\"btn-primary\" id=\"nameGo\">Start voting<\u002Fbutton>\n      <\u002Fdiv>`;\n    const inp = document.getElementById('nameIn');\n    const go = () => {\n      const v = inp.value.trim();\n      if(!v) return;\n      name = v;\n      localStorage.setItem(NS + 'name', name);\n      render(); refresh();\n    };\n    document.getElementById('nameGo').onclick = go;\n    inp.onkeydown = e => { if(e.key === 'Enter') go(); };\n    return;\n  }\n\n  const used = myVotesUsed();\n  const left = BUDGET - used;\n  const totalVotes = FINDINGS.reduce((s,f)=>s+votersFor(f.id).length,0);\n  const voterSet = new Set(); FINDINGS.forEach(f=>votersFor(f.id).forEach(n=>voterSet.add(n)));\n\n  const budgetHtml = `\n    <div class=\"budget-bar\">\n      <div class=\"budget-left\">\n        <span class=\"voter-chip\">${escapeHtml(name)}<\u002Fspan>\n        <span class=\"dots\">${Array.from({length:BUDGET},(_,i)=>`<span class=\"dot ${i<used?'spent':''}\"><\u002Fspan>`).join('')}<\u002Fspan>\n        <span class=\"budget-label\">${left} of ${BUDGET} votes left<\u002Fspan>\n      <\u002Fdiv>\n      <div class=\"budget-actions\">\n        <button class=\"link-btn\" id=\"switchName\">Not ${escapeHtml(name)}?<\u002Fbutton>\n        <button class=\"link-btn\" id=\"refreshBtn\">Refresh votes<\u002Fbutton>\n      <\u002Fdiv>\n    <\u002Fdiv>`;\n\n  const toolbarHtml = `\n    <div class=\"toolbar\">\n      <div class=\"toggle\">\n        <button class=\"toggle-btn ${viewMode==='vote'?'active':''}\" data-view=\"vote\">Cast votes<\u002Fbutton>\n        <button class=\"toggle-btn ${viewMode==='results'?'active':''}\" data-view=\"results\">Live results<\u002Fbutton>\n      <\u002Fdiv>\n      <span class=\"count-note\">${FINDINGS.length} findings · ${totalVotes} votes from ${voterSet.size} ${voterSet.size===1?'person':'people'}<\u002Fspan>\n    <\u002Fdiv>`;\n\n  const cardHtml = (f, rank) => {\n    const vs = votersFor(f.id);\n    const mine = vs.includes(name);\n    const depleted = !mine && left <= 0;\n    return `\n      <div class=\"card ${mine?'voted':''} ${rank?'rank-row'+(rank<=3?' top3':''):''}\">\n        ${rank ? `<span class=\"rank-num\">${rank}<\u002Fspan>` : ''}\n        <div class=\"card-main\">\n          <div class=\"card-text\">${escapeHtml(f.text)}<\u002Fdiv>\n          <div class=\"card-meta\">\n            ${rank ? `<span class=\"tag\">${escapeHtml(f.screen)}<\u002Fspan>` : ''}\n            <span class=\"tag ${f.team==='B'?'both':'team'}\">${TEAM_LABEL[f.team]}<\u002Fspan>\n            <span class=\"tag\">${escapeHtml(f.cat)}<\u002Fspan>\n            ${vs.length ? `<span class=\"voters\">Voted: ${escapeHtml(vs.join(', '))}<\u002Fspan>` : ''}\n          <\u002Fdiv>\n          ${rank ? `<div class=\"bar-wrap\"><div class=\"bar\" style=\"width:${Math.round(100*vs.length/Math.max(1,maxV))}%\"><\u002Fdiv><\u002Fdiv>` : ''}\n        <\u002Fdiv>\n        <div class=\"card-vote\">\n          <button class=\"vote-btn ${mine?'on':''} ${depleted?'depleted':''}\" data-vote=\"${f.id}\" title=\"${mine?'Remove your vote':(depleted?'No votes left — remove one first':'Vote for this finding')}\">\n            <span class=\"num\">${vs.length}<\u002Fspan>\n            <span>${mine?'✓ Voted':'Vote'}<\u002Fspan>\n          <\u002Fbutton>\n        <\u002Fdiv>\n      <\u002Fdiv>`;\n  };\n\n  let maxV = 1;\n  let bodyHtml = '';\n  if(viewMode === 'vote'){\n    const groups = {};\n    FINDINGS.forEach(f => { (groups[f.screen] = groups[f.screen] || []).push(f); });\n    bodyHtml = Object.keys(groups).map(sc => `\n      <div class=\"screen-group\">\n        <div class=\"screen-head\">${escapeHtml(sc)} <span class=\"n\">${groups[sc].length} findings<\u002Fspan><\u002Fdiv>\n        <div class=\"cards\">${groups[sc].map(f => cardHtml(f)).join('')}<\u002Fdiv>\n      <\u002Fdiv>`).join('');\n  } else {\n    const ranked = FINDINGS.slice().sort((a,b) => votersFor(b.id).length - votersFor(a.id).length);\n    maxV = Math.max(1, ...ranked.map(f => votersFor(f.id).length));\n    bodyHtml = `<div class=\"cards\">${ranked.map((f,i) => cardHtml(f, i+1)).join('')}<\u002Fdiv>`;\n  }\n\n  app.innerHTML = budgetHtml + toolbarHtml + bodyHtml;\n\n  document.getElementById('switchName').onclick = () => {\n    name = ''; localStorage.removeItem(NS + 'name'); render();\n  };\n  document.getElementById('refreshBtn').onclick = () => refresh(true);\n  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { viewMode = b.dataset.view; render(); });\n  document.querySelectorAll('[data-vote]').forEach(btn => {\n    btn.onclick = () => {\n      const id = btn.dataset.vote;\n      const mine = votersFor(id).includes(name);\n      if(!mine && myVotesUsed() >= BUDGET){\n        showToast('No votes left — remove one from another finding first.');\n        return;\n      }\n      sendVote(id, name, !mine);\n      render();\n    };\n  });\n}\n\nasync function refresh(manual){\n  await pollVotes();\n  render();\n  if(manual) showToast('Votes refreshed.');\n}\n\nrender();\nrefresh();\nsetInterval(() => { pollVotes().then(render); }, 30000);\n<\u002Fscript>\n\n\n<\u002Fbody><\u002Fhtml>"
+  </script>
+</body>
+</html>
